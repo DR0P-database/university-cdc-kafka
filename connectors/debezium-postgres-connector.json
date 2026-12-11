@@ -1,0 +1,27 @@
+{
+  "name": "university-postgres-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "postgres",
+    "database.password": "postgres-local-password",
+    "database.dbname": "university_db",
+    "topic.prefix": "university",
+    "schema.include.list": "public",
+    "table.exclude.list": "public.attendance_w_.*,public.alembic_version",
+    "plugin.name": "pgoutput",
+    "publication.name": "pub",
+    "publication.autocreate.mode": "disabled",
+    "slot.name": "debezium_university_slot",
+    "snapshot.mode": "initial",
+    "tombstones.on.delete": "true",
+    "decimal.handling.mode": "string",
+    "time.precision.mode": "connect",
+    "key.converter": "io.confluent.connect.avro.AvroConverter",
+    "key.converter.schema.registry.url": "http://schema-registry:8081",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry:8081"
+  }
+}

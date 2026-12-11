@@ -1,0 +1,107 @@
+@startuml DFD_CDC_Level_0
+title DFD 0 — Контекст системы потоковой синхронизации (University CDC Harness)
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #202020
+skinparam UsecaseBackgroundColor #ffffff
+skinparam UsecaseBorderColor #202020
+skinparam RectangleBackgroundColor #ffffff
+skinparam RectangleBorderColor #202020
+
+rectangle "E1\nSQL-клиент или\nгенератор данных" as client
+usecase "0\nСистема потоковой\nсинхронизации БД\n(University CDC Harness)" as sys
+rectangle "E2\nИнженер / оператор\n(Kafka UI и админки БД)" as operator
+
+client --> sys : Добавление, изменение и удаление\nзаписей в таблицах университета
+sys --> client : Подтверждение сохранения\nтранзакции в PostgreSQL
+operator --> sys : Настройка коннекторов и запросы\nпросмотра топиков, схем и витрин
+sys --> operator : Состояние коннекторов, версии схем\nи актуальные данные во всех 4 БД
+@enduml
+
+
+@startuml DFD_CDC_Level_1
+title DFD 1 — Основные процессы доставки изменений из PostgreSQL в 4 хранилища
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #202020
+skinparam UsecaseBackgroundColor #ffffff
+skinparam UsecaseBorderColor #202020
+skinparam RectangleBackgroundColor #ffffff
+skinparam RectangleBorderColor #202020
+
+rectangle "E1\nSQL-клиент или\nгенератор данных" as client
+rectangle "E2\nИнженер / оператор\n(Kafka UI :8080)" as operator
+
+usecase "1.0\nЗафиксировать изменения\nв таблицах и журнале WAL\n(PostgreSQL 16)" as p1
+usecase "2.0\nСчитать начальный снимок\nи поток изменений WAL\n(Debezium Source)" as p2
+usecase "3.0\nСохранить события по топикам\nи зарегистрировать схемы\n(Kafka + Schema Registry)" as p3
+usecase "4.1\nПроиндексировать все\n12 таблиц для поиска\n(Elasticsearch Sink)" as p41
+usecase "4.2\nОбновить кэш карточек\nстудентов\n(Redis Sink)" as p42
+usecase "4.3\nАктуализировать граф\nструктуры и расписания\n(Neo4j Sink)" as p43
+usecase "4.4\nСохранить карточки студентов\nи собрать иерархию лекций\n(MongoDB Sinks)" as p44
+
+rectangle "────────────────────────────\nD1 · PostgreSQL (university_db)\n12 таблиц, журнал WAL и публикация pub\n────────────────────────────" as d1 #transparent;line:transparent
+rectangle "────────────────────────────\nD2 · Kafka и Schema Registry\n12 топиков university.public.* и 24 Avro-схемы\n────────────────────────────" as d2 #transparent;line:transparent
+rectangle "────────────────────────────\nD3 · Elasticsearch 8.16\n12 поисковых индексов university.public.*\n────────────────────────────" as d3 #transparent;line:transparent
+rectangle "────────────────────────────\nD4 · Redis 7\nКэш карточек студентов cdc:student:id:*\n────────────────────────────" as d4 #transparent;line:transparent
+rectangle "────────────────────────────\nD5 · Neo4j 5\nГраф 8 сущностей и связей университета\n────────────────────────────" as d5 #transparent;line:transparent
+rectangle "────────────────────────────\nD6 · MongoDB 7 (university_cdc)\nКоллекции students_cdc и lectures_hierarchy\n────────────────────────────" as d6 #transparent;line:transparent
+
+client --> p1 : Операции вставки, обновления\nи удаления строк
+p1 --> d1 : Обновлённые таблицы и записи\nв логическом журнале WAL
+d1 --> p2 : Начальный снимок таблиц и поток\nизменений через публикацию pub
+p2 --> p3 : События изменений со старым и новым\nсостоянием строк и описанием структуры
+p3 --> d2 : Сообщения в 12 топиках\nи зарегистрированные Avro-схемы
+
+d2 --> p41 : События по всем 12 таблицам\nиз топиков university.public.*
+p41 --> d3 : Создание, обновление и удаление\nпоисковых документов по ключу
+
+d2 --> p42 : События по таблице студентов\n(university.public.students)
+p42 --> d4 : Запись, обновление и удаление\nхэш-карточки студента
+
+d2 --> p43 : События по 8 таблицам,\nобразующим граф связей
+p43 --> d5 : Создание и обновление узлов и рёбер,\nперепривязка группы, удаление узлов
+
+d2 --> p44 : События по студентам, а также\nпо лекциям, материалам и расписанию
+p44 --> d6 : Плоские карточки студентов и\nиерархические документы лекций
+
+d2 --> operator : Просмотр топиков, декодированных\nсообщений и версий схем
+@enduml
+
+
+@startuml DFD_CDC_Level_2_MongoHierarchy
+title DFD 2 — Сборка иерархического документа лекции в MongoDB из 3 таблиц (UniversityHierarchyCdcHandler)
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #202020
+skinparam UsecaseBackgroundColor #ffffff
+skinparam UsecaseBorderColor #202020
+skinparam RectangleBackgroundColor #ffffff
+skinparam RectangleBorderColor #202020
+
+rectangle "──────────────────────────────────\nD2.1 · Топик лекций\n(university.public.lectures)\n──────────────────────────────────" as t1 #transparent;line:transparent
+rectangle "──────────────────────────────────\nD2.2 · Топик учебных материалов\n(university.public.lecture_materials)\n──────────────────────────────────" as t2 #transparent;line:transparent
+rectangle "──────────────────────────────────\nD2.3 · Топик расписания занятий\n(university.public.schedule)\n──────────────────────────────────" as t3 #transparent;line:transparent
+
+usecase "4.4.1\nПрочитать событие из Kafka,\nотбросить пустой сигнал удаления\nи определить исходную таблицу" as route
+usecase "4.4.2\nСоздать, обновить или удалить\nкорневой документ лекции" as h_lec
+usecase "4.4.3\nДобавить, обновить или убрать\nучебный материал внутри\nдокумента лекции" as h_mat
+usecase "4.4.4\nДобавить, обновить или убрать\nзанятие расписания внутри\nдокумента лекции" as h_sch
+
+rectangle "──────────────────────────────────────────\nD6.2 · MongoDB (university_cdc.lectures_hierarchy)\nОдин иерархический документ на каждую лекцию:\nкарточка лекции + вложенные материалы + расписание\n──────────────────────────────────────────" as mongo #transparent;line:transparent
+
+t1 --> route : Событие создания, изменения\nили удаления лекции
+t2 --> route : Событие добавления, правки\nили удаления учебного материала
+t3 --> route : Событие назначения, изменения\nили удаления занятия в расписании
+
+route --> h_lec : Если событие пришло\nиз таблицы лекций
+route --> h_mat : Если событие пришло\nиз таблицы материалов
+route --> h_sch : Если событие пришло\nиз таблицы расписания
+
+h_lec --> mongo : Создание или обновление полей лекции;\nпри удалении — удаление всего документа
+h_mat --> mongo : Запись материала во вложенный раздел\nматериалов; при удалении — удаление\nтолько этого материала без удаления лекции
+h_sch --> mongo : Запись занятия во вложенный раздел\nрасписания; при удалении — удаление\nтолько этого занятия без удаления лекции
+@enduml

@@ -1,0 +1,16 @@
+{
+  "name": "sink-mongodb-postgres-handler",
+  "config": {
+    "connector.class": "com.mongodb.kafka.connect.MongoSinkConnector",
+    "tasks.max": "1",
+    "connection.uri": "mongodb://mongo:mongo-local-password@mongodb:27017/?authSource=admin",
+    "database": "university_cdc",
+    "collection": "students_cdc",
+    "topics": "university.public.students",
+    "change.data.capture.handler": "com.mongodb.kafka.connect.sink.cdc.debezium.rdbms.postgres.PostgresHandler",
+    "key.converter": "io.confluent.connect.avro.AvroConverter",
+    "key.converter.schema.registry.url": "http://schema-registry:8081",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry:8081"
+  }
+}

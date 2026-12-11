@@ -1,0 +1,65 @@
+@startuml UML_CDC_Handler_Class
+title Class Diagram — Кастомный обработчик UniversityHierarchyCdcHandler (MongoDB Kafka Sink)
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+abstract class "com.mongodb.kafka.connect.sink.cdc.CdcHandler" as CdcHandler {
+  - config : MongoSinkTopicConfig
+  + CdcHandler(config: MongoSinkTopicConfig)
+  + {abstract} handle(doc: SinkDocument) : Optional<WriteModel<BsonDocument>>
+}
+
+class "edu.university.cdc.UniversityHierarchyCdcHandler" as Handler {
+  - LECTURE_FIELDS : List<String>
+  - MATERIAL_FIELDS : List<String>
+  - SCHEDULE_FIELDS : List<String>
+  + UniversityHierarchyCdcHandler(config: MongoSinkTopicConfig)
+  + handle(doc: SinkDocument) : Optional<WriteModel<BsonDocument>>
+  - handleLecture(op: String, event: BsonDocument) : Optional<WriteModel<BsonDocument>>
+  - handleNestedChild(op: String, event: BsonDocument, nestedMapName: String, fields: List<String>) : Optional<WriteModel<BsonDocument>>
+  - extractSourceTable(event: BsonDocument) : String
+}
+
+class "MongoSinkConnector" as Connector
+class "SinkDocument" as SinkDoc
+interface "WriteModel<BsonDocument>" as WriteModel
+
+CdcHandler <|-- Handler
+Connector ..> Handler : loads via\nchange.data.capture.handler
+Handler ..> SinkDoc : reads op, source.table,\nbefore, after
+Handler ..> WriteModel : returns UpdateOneModel\nor DeleteOneModel
+@enduml
+
+
+@startuml UML_Polyglot_CDC_Sequence
+title Sequence — End-to-End C/U/D через Debezium во все 4 Sink-коннектора
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+actor "SQL / App" as app
+participant "PostgreSQL 16\n(university_db + pub)" as pg
+participant "Debezium Source\n(Kafka Connect)" as deb
+participant "Kafka Broker\n+ Schema Registry" as kafka
+participant "ES Sink" as es
+participant "Redis Sink 1.2.0" as rd
+participant "Neo4j 5 Sink" as n4
+participant "MongoDB Sinks\n(PostgresHandler +\nHierarchyCdcHandler)" as mg
+
+app -> pg : INSERT / UPDATE / DELETE\n(students, lectures, lecture_materials, schedule)
+pg --> deb : WAL stream (pgoutput / pub)
+deb -> kafka : Avro events (op=c/u/d + tombstone null)
+
+par Параллельная доставка в 4 целевых БД
+  kafka -> es : все 12 топиков (unwrap)
+  es -> es : Index / Update / Delete by _id
+else
+  kafka -> rd : university.public.students
+  rd -> rd : HSET / DEL cdc:student:id:<id>
+else
+  kafka -> n4 : 8 графовых топиков
+  n4 -> n4 : Cypher MERGE / перепривязка / DETACH DELETE
+else
+  kafka -> mg : students + (lectures, materials, schedule)
+  mg -> mg : students_cdc (PostgresHandler)\n+ lectures_hierarchy ($set / $unset / delete)
+end
+@enduml
