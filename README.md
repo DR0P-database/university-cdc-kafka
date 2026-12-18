@@ -24,21 +24,17 @@ CDC-надстройка (harness) из **5 контейнеров Apache Kafka 
 В папке исходного проекта `university-reports-system` должны работать все 5 БД (`postgres` уже настроен с `wal_level=logical`), миграции и тестовые данные:
 
 ```bash
-cd /home/rtx/Work/university-reports-system
 docker compose up -d postgres elasticsearch redis neo4j mongodb db-migrate mongodb-academic-init
 
 # Если база ещё пустая — наполнить её генератором из исходного проекта:
 docker compose --profile tools run --rm seed-data
 ```
 
-*(Если хочешь одновременно показывать и отчёты ЛР1–ЛР3 — запускай полный `docker compose up -d`, конфликтов нет.)*
-
 ### Шаг 2. Настроить публикацию и `REPLICA IDENTITY FULL` в PostgreSQL
 
 Выполняется один раз (скрипт идемпотентный, безопасно запускать повторно):
 
 ```bash
-cd /home/rtx/Work/university-cdc-kafka
 cp -n .env.example .env
 
 docker exec -i university-reports-system-postgres-1 \
@@ -51,7 +47,6 @@ docker exec -i university-reports-system-postgres-1 \
 ### Шаг 3. Собрать `kafka-connect` и поднять 5 контейнеров Kafka
 
 ```bash
-cd /home/rtx/Work/university-cdc-kafka
 docker compose up -d --build
 ```
 
